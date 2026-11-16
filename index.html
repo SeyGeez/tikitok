@@ -785,11 +785,10 @@
   html.w3d .ch.vu .chin > *:nth-child(n) { transition-delay: .12s; }
   /* 3D : les lueurs violette et rouge ne défilent plus avec la page, elles flottent dans le décor fixe et respirent doucement */
   html.w3d .ch.c0::before { display: none; }
-  html.w3d .monde::before, html.w3d .monde::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; filter: blur(30px); opacity: calc(var(--glow, 1) * .9); transition: opacity .3s; }
+  html.w3d .monde::before { content: ""; position: absolute; border-radius: 50%; pointer-events: none; filter: blur(30px); opacity: calc(var(--glow, 1) * .9); transition: opacity .3s; }
   html.w3d .monde::before { left: -12vw; top: 6vh; width: 58vw; height: 58vh; background: radial-gradient(closest-side, rgba(107,47,194,.5), transparent 72%); animation: glA 18s ease-in-out infinite alternate; }
-  html.w3d .monde::after { right: -14vw; top: 30vh; width: 56vw; height: 60vh; background: radial-gradient(closest-side, rgba(190,40,70,.38), transparent 72%); animation: glB 22s ease-in-out infinite alternate; }
   @keyframes glA { to { transform: translate3d(7vw, 6vh, 0) scale(1.12); } } @keyframes glB { to { transform: translate3d(-6vw, -7vh, 0) scale(1.1); } }
-  @media (prefers-reduced-motion: reduce) { html.w3d .monde::before, html.w3d .monde::after { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { html.w3d .monde::before { animation: none; } }
   html.w3d .alt { background: rgba(8,5,16,.55); }   /* pas de bande teintée qui défile : le décor fixe reste visible */
 
   /* ---------- Serveur Discord ---------- */
