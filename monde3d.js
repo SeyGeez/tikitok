@@ -23,12 +23,12 @@ let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return (s
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
 catch (e) { document.documentElement.classList.add('no3d'); throw e; }
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.6;
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x05030c); scene.fog = new THREE.FogExp2(0x05030c, .034);
+renderer.toneMapping = THREE.NoToneMapping;   // les captures gardent leurs vraies couleurs
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x05030c); scene.fog = new THREE.FogExp2(0x05030c, .022);
 const camera = new THREE.PerspectiveCamera(36, 1, .1, 120);
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .5, .55, .85); composer.addPass(bloom);
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .3, .45, .93); composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
 let mobile = false;
@@ -84,11 +84,41 @@ const ECRANS = [['design', 'img/design.jpg', 5.4], ['alertes', 'img/card-alertes
   ['mw', 'img/card-mw.jpg', -3.0], ['boutique', 'img/boutique.jpg', -4.0]];
 const screens = {};
 ECRANS.forEach(([nom, url, y], i) => { const o = slab(tex(url), 2.9, 2.9 * .625); const e = { o, type: 'ecran', nom, y, a: i / ECRANS.length * Math.PI * 2 }; W.push(e); screens[nom] = e; scene.add(o); });
-// 3) des vignettes (morceaux des scènes d'overlays)
-for (let i = 0; i < 12; i++) {
-  const url = ECRANS[1 + (i % 9)][1], cx = (i * 37 % 3) / 3, cy = (i * 53 % 3) / 3, o = slab(tex(url), 1.5, .84, [cx * .66, cy * .66, .34, .34]);
-  W.push({ o, type: 'vign', y: 5 - i / 11 * 10 }); scene.add(o);
+// 3) les widgets eux-mêmes, entiers et détourés (img/w/*.webp) : ils flottent sans cadre
+const WIDGETS = ['wheel', 'top', 'poll', 'alert', 'timer', 'fn-loot', 'levels', 'follow', 'gt-top', 'viewers', 'dice', 'mw-radar', 'streak', 'gt-gifts', 'ow-ult', 'likes', 'fn-top', 'mc-advance', 'goal', 'mw-top', 'boss', 'hype'];
+function sticker(url, ready) {
+  const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, side: THREE.DoubleSide, depthWrite: false });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); g.add(m);
+  loader.load(url, (t) => {
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; mat.map = t; mat.needsUpdate = true;
+    const w = t.image.width, h = t.image.height, k = 1.7 / Math.max(w, h * 1.25); m.scale.set(w * k, h * k, 1); ready();
+  });
+  return g;
 }
+WIDGETS.forEach((id, i) => {
+  const pl = { type: 'vign', y: 5 - i / (WIDGETS.length - 1) * 10, wait: true };
+  pl.o = sticker('img/w/' + id + '.webp', () => { pl.wait = false; });
+  W.push(pl); scene.add(pl.o);
+});
+// 3b) les logos de jeux, en plaques lumineuses (un par pack)
+const GAMES = [['fortnite', '#5b7bff'], ['valorant', '#ff4655'], ['overwatch', '#f99e1a'], ['minecraft', '#59c23a'], ['mw4', '#9aa35a'], ['gta6', '#ff5ea8']];
+const TITRE = new Set(['fortnite', 'gta6']);   // leurs visuels contiennent déjà le titre du jeu
+GAMES.forEach(([id, col], i) => {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 288; const x = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const paint = (img) => { const g = x.createLinearGradient(0, 0, 512, 288); g.addColorStop(0, '#0c0818'); g.addColorStop(1, '#1a1030'); x.fillStyle = g; x.fillRect(0, 0, 512, 288);
+    const rg = x.createRadialGradient(256, 144, 10, 256, 144, 240); rg.addColorStop(0, col + '66'); rg.addColorStop(1, 'transparent'); x.fillStyle = rg; x.fillRect(0, 0, 512, 288);
+    if (img) { const k = Math.min(380 / img.width, 190 / img.height); x.drawImage(img, 256 - img.width * k / 2, 144 - img.height * k / 2, img.width * k, img.height * k); }
+    x.strokeStyle = col; x.lineWidth = 6; x.strokeRect(3, 3, 506, 282); t.needsUpdate = true; };
+  const okPlate = () => { const q = W.find((w) => w.o === o); if (q) q.wait = false; };
+  // capture de gameplay en fond (img/jeux/<jeu>.jpg) si elle existe ; le logo se place par-dessus
+  let bg = null, logo = null; const draw = () => { paint(null); if (bg) { const k = Math.max(512 / bg.width, 288 / bg.height); x.drawImage(bg, 256 - bg.width * k / 2, 144 - bg.height * k / 2, bg.width * k, bg.height * k); const sh = x.createLinearGradient(0, 0, 0, 288); sh.addColorStop(0, 'rgba(8,4,18,.15)'); sh.addColorStop(1, 'rgba(8,4,18,.78)'); x.fillStyle = sh; x.fillRect(0, 0, 512, 288); }
+    if (logo && !(bg && TITRE.has(id))) { const k = Math.min(bg ? 220 / logo.width : 380 / logo.width, bg ? 90 / logo.height : 190 / logo.height); x.drawImage(logo, bg ? 256 - logo.width * k / 2 : 256 - logo.width * k / 2, bg ? 270 - logo.height * k : 144 - logo.height * k / 2, logo.width * k, logo.height * k); }
+    x.strokeStyle = col; x.lineWidth = 6; x.strokeRect(3, 3, 506, 282); t.needsUpdate = true; };
+  draw(); const lg = new Image(); lg.onload = () => { logo = lg; draw(); okPlate(); }; lg.src = 'img/games/' + id + '.png';
+  const bi = new Image(); bi.onload = () => { bg = bi; draw(); okPlate(); }; bi.src = 'img/jeux/' + id + '.jpg';
+  const o = slab(t, 1.5, .84), pl = { o, type: 'vign', y: 4.2 - i / 5 * 8.4, wait: true }; W.push(pl); scene.add(o);
+  pl.ready = () => { pl.wait = false; };   // la plaque n'apparait que si son logo ou son visuel est chargé (jamais de case vide)
+});
 // 4) de petites icônes lumineuses (comme les cadeaux)
 const ICONS = ['rose', 'heart', 'gift', 'star', 'flame', 'galaxy', 'lion', 'rocket', 'spark', 'eye', 'heart', 'star'], COLS_I = ['#ff3d8b', '#ff7a1a', '#ffb347', '#b44dff', '#38c8ff', '#ff4fa0'];
 ICONS.forEach((name, i) => {
@@ -114,11 +144,13 @@ const FEAT = { 3: 'alertes', 4: 'objectifs', 5: 'jeux', 6: 'fn' };           // 
 const WP = [
   { p: [0, .95, 8.2], t: [0, .72, 0], dx: 0, dy: .075, m: { p: [0, .75, 7.4], t: [0, .6, 0] } },
   { p: [4, 1.4, 4.6], t: [.1, 0, 0], dx: .2, dy: .08, m: { p: [3.6, 1.2, 9.5], t: [0, .3, 0] } },
-  { p: [0, 7.5, 15.5], t: [0, .4, 0], dx: .16, m: { p: [0, 8.5, 21], t: [0, 1.2, 0] } },
+  { p: [0, 7.5, 15.5], t: [0, .4, 0], dx: .09, m: { p: [0, 8.5, 21], t: [0, 1.2, 0] } },
 ];
 for (let k = 3; k <= NCH; k++) { const y = screens[FEAT[k]].y; WP.push({ p: [0, y + .3, 9.6], t: [0, y, 4.6], dx: .21, m: { p: [0, y - .7, 11.4], t: [0, y - 1.25, 4.6] } }); }
 const yEnd = screens.fn.y - 5; WP.push({ p: [0, yEnd + .5, 11], t: [0, yEnd - .6, 0], dx: .16, m: { p: [0, yEnd + .9, 13], t: [0, yEnd - 1.2, 0] } });
 const va = new THREE.Vector3(), vb = new THREE.Vector3();
+let mx = 0, my = 0, tmx = 0, tmy = 0;
+addEventListener('pointermove', (e) => { tmx = e.clientX / innerWidth - .5; tmy = e.clientY / innerHeight - .5; }, { passive: true });
 function placeCamera(u) {
   const w = Math.min(WP.length - 2, Math.floor(u)), q = ease(clamp(u - w)), B = WP[w + 1];
   let A = WP[w];
@@ -126,10 +158,12 @@ function placeCamera(u) {
   const P = (x) => (mobile && x.m ? x.m.p : x.p), T = (x) => (mobile && x.m ? x.m.t : x.t);
   camera.position.copy(va.fromArray(P(A)).lerp(vb.fromArray(P(B)), q));
   const tgt = va.fromArray(T(A)).lerp(vb.fromArray(T(B)), q).clone();
+  mx += (tmx - mx) * .04; my += (tmy - my) * .04;
+  if (!calm && !mobile) { camera.position.x += mx * .9 + Math.sin(time * .35) * .07; camera.position.y += -my * .5 + Math.cos(time * .27) * .05; }   // la caméra respire et suit un peu la souris
   camera.lookAt(tgt);
   const dx = mobile ? 0 : lerp(A.dx, B.dx, q), dy = lerp(A.dy || 0, B.dy || 0, q) * (mobile ? 1.4 : 1);
   camera.setViewOffset(innerWidth, innerHeight, -innerWidth * dx, -innerHeight * dy, innerWidth, innerHeight);
-  root.style.setProperty('--voile', String(mobile ? .25 + .75 * clamp((u - .3) / .5) : clamp(dx / .12)));
+  root.style.setProperty('--voile', String(mobile ? .25 + .75 * clamp((u - .3) / .5) : .65 * clamp(dx / .16)));
 }
 // rotation de la spirale : chaque chapitre amène son écran en face
 const rotAt = []; { let last = 0; rotAt[2] = 0; for (let k = 3; k <= NCH; k++) { let r = -screens[FEAT[k]].a; while (r < last + 1.2) r += Math.PI * 2; rotAt[k] = r; last = r; } rotAt[NCH + 1] = rotAt[NCH] + 2.4; }
@@ -147,6 +181,31 @@ for (let i = 0; i < NP; i++) PD.push([rnd() * 6.283, (rnd() - .5) * 18, 1 + rnd(
 const pgeo = new THREE.BufferGeometry(); pgeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
 const pts = new THREE.Points(pgeo, new THREE.PointsMaterial({ color: 0xffa6c8, size: .035, transparent: true, opacity: .7, depthWrite: false, blending: THREE.AdditiveBlending })); scene.add(pts);
 
+// ---------- poussière d'étoiles plein écran ----------
+const dot = document.createElement('canvas'); dot.width = dot.height = 64;
+{ const x = dot.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(.25, 'rgba(255,255,255,.85)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
+const dotTex = new THREE.CanvasTexture(dot);
+scene.add(camera);
+const SKY = [[900, .07, .75], [220, .17, .8], [45, .42, .5]].map(([nb, size, op]) => {
+  const at = new Float32Array(nb * 3), col = new Float32Array(nb * 3), seeds = [], tint = new THREE.Color();
+  for (let i = 0; i < nb; i++) { seeds.push([rnd() * 2 - 1, rnd() * 2 - 1, 14 + rnd() * 14, .3 + rnd()]); tint.set(['#ffffff', '#ff6fb5', '#a98bff', '#63d8ff', '#ffa6c8'][(rnd() * 5) | 0]); col.set([tint.r, tint.g, tint.b], i * 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const points = new THREE.Points(g, new THREE.PointsMaterial({ map: dotTex, size, vertexColors: true, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  points.frustumCulled = false; camera.add(points);
+  return { g, at, seeds };
+});
+function placeSky(u) {
+  const tan = Math.tan(camera.fov * Math.PI / 360);
+  SKY.forEach(({ g, at, seeds }) => {
+    seeds.forEach(([sx, sy, d, v], i) => {
+      const hh = tan * d * 1.25, hw = hh * camera.aspect * 1.5;          // marge : le décalage de vue (setViewOffset) ne doit jamais laisser de bord vide
+      const y = (((sy + u * .09 * v + time * .006 * v + 1) % 2) + 2) % 2 - 1;
+      at[i * 3] = sx * hw + Math.sin(time * .2 * v + i) * .15; at[i * 3 + 1] = y * hh; at[i * 3 + 2] = -d;
+    });
+    g.attributes.position.needsUpdate = true;
+  });
+}
+
 // ---------- défilement -> u ----------
 let cs = [];
 const measure = () => { cs = chs.map((c) => c.getBoundingClientRect().top + scrollY + c.offsetHeight / 2); };
@@ -163,6 +222,7 @@ function stepU() {
 // ---------- placement de chaque objet ----------
 const P = new THREE.Vector3(), B = new THREE.Vector3(), F = new THREE.Vector3();
 function placeObject(p, u, rot, focus, fk, t) {
+  if (p.wait) { p.o.visible = false; return; }
   const o = p.o, expl = ease(clamp(u));
   let start, rx = 0, ry = 0, sc = 1;
   if (p.type === 'plaque') {
@@ -173,17 +233,21 @@ function placeObject(p, u, rot, focus, fk, t) {
   const arr = ease(clamp((u - 1) * 1.15 - p.i / n * .15)), th = (p.a || 0) + rot;
   const wob = 1 + .03 * Math.sin(t * .8 + p.i);
   B.set(Math.sin(th) * p.rayon * wob, (p.y || 0) + Math.sin(t * .6 + p.i) * .06, Math.cos(th) * p.rayon * wob);
-  let S = p.S;
+  let S = p.S, dim = 1;
   const feat = p.type === 'ecran' && p.nom === fk;
-  if (focus > 0 && !feat) { const g = ease(clamp(focus * 3)); B.z -= 9 * g; B.x *= 1 + .5 * g; S *= 1 - g; }   // les autres objets disparaissent dès le début de la mise en avant   // pendant qu'un écran est mis en avant, tout le reste disparait : rien ne passe devant le texte
+  if (focus > 0 && !feat) {
+    // comme sur synclive : le décor ne disparait jamais, il passe derrière l'écran du chapitre, assombri et un peu plus petit
+    B.z -= 9 * focus; B.x *= 1 + .7 * focus; S *= 1 - .25 * focus; dim = 1 - .6 * focus;
+  }
   let thY = th;
   if (feat) { B.lerp(F.set(.25, p.y, 5.15), ease(focus)); thY = lerp(th, 0, ease(focus)); S = lerp(1, .78, ease(focus)); }
   P.lerp(B, arr);
   o.position.copy(P);
   if (p.type !== 'icone') o.rotation.set(lerp(rx, 0, arr), lerp(ry, thY, arr), 0);
   let s = lerp(sc, S, arr);
-  if (!feat) s *= ease(clamp((P.distanceTo(camera.position) - 2.6) / 1.4));       // ce qui frôle la caméra s'efface
-  s *= 1 - ease(clamp((u - NCH) / .35));   // après le dernier chapitre, tout disparait en fondu pour laisser la place à la section suivante
+  if (!feat) { const dc = P.distanceTo(camera.position); s *= p.type === 'icone' ? ease(clamp((dc - 4.5) / 2.5)) : ease(clamp((dc - 2.6) / 1.4)); }   // les icônes (bloom) s'effacent bien avant de frôler la caméra : plus de grosse tache floue       // ce qui frôle la caméra s'efface
+  if (p.dimNow !== dim) { p.dimNow = dim; o.traverse((m) => { if (m.material && m.material.color && m.material !== frameMat && !(o.userData.glow && m === o.userData.glow)) m.material.color.setScalar(dim); }); }
+  s *= 1 - ease(clamp((u - NCH - .3) / .45));   // après le dernier chapitre, tout disparait en fondu pour laisser la place à la section suivante
   o.scale.setScalar(Math.max(.001, s)); o.visible = s > .01;
   if (o.userData.glow) o.userData.glow.material.opacity = feat ? ease(focus) * .9 : 0;
 }
@@ -196,20 +260,21 @@ function frame(now) {
   const dt = Math.min((now - last) / 1000 || .016, .0333); last = now; if (!calm) time += dt;
   const target = stepU(); uCur = calm || freezeU !== null ? target : uCur + (target - uCur) * (1 - Math.exp(-8 * dt)); if (Math.abs(target - uCur) < 5e-4) uCur = target;
   const u = uCur;
-  canvas.style.opacity = root.classList.contains('pret') ? String(1 - ease(clamp((u - NCH - .1) / .4))) : '';
-  root.style.setProperty('--glow', String(lerp(1, .5, clamp(u / 2.5)) * (1 - ease(clamp((u - NCH - .1) / .4)))));
+  canvas.style.opacity = root.classList.contains('pret') ? String(1 - ease(clamp((u - NCH - .3) / .45))) : '';
+  root.style.setProperty('--glow', String(lerp(1, .5, clamp(u / 2.5)) * (1 - ease(clamp((u - NCH - .3) / .45)))));
   if (prog) prog.style.transform = `scaleX(${clamp(u / (NCH + 1))})`;
   hidden = u > NCH + 1 - .02 && scrollY > cs[NCH] + innerHeight;
   root.classList.toggle('apres', hidden); if (hidden) return;
   placeCamera(u);
   const rot = spiralRot(u);
   let fk = null, focus = 0;
-  if (u >= 2.6 && u <= NCH + .1) { const k = clamp(Math.round(u), 3, NCH); fk = FEAT[k]; focus = clamp((1 - Math.abs(u - k) * 1.7) * 2.2); /* plateau large : l'écran reste bien en avant tout le chapitre */ }
+  if (u >= 2 && u <= NCH + .75) { const k = clamp(Math.round(u), 3, NCH); fk = FEAT[k]; focus = clamp((1 - Math.abs(u - k) * 2.2) * 1.5); /* plateau large : l'écran reste bien en avant tout le chapitre */ }
   for (const p of W) placeObject(p, u, rot, focus, fk, time);
   // particules
   const a = pgeo.attributes.position.array, k = u * .6 + time * .08;
   for (let i = 0; i < NP; i++) { const d = PD[i], an = d[0] + k * d[3]; a[i * 3] = Math.cos(an) * d[2]; a[i * 3 + 1] = d[1] + Math.sin(time * .3 + d[0]) * .2 - u * .35; a[i * 3 + 2] = Math.sin(an) * d[2] - 2; }
   pgeo.attributes.position.needsUpdate = true;
+  placeSky(u);
   composer.render();
 }
 requestAnimationFrame(frame);
